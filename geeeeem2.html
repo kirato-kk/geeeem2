@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snake Game</title>
+  <style>
+    body {
+      text-align: center;
+      background: #111;
+      color: #fff;
+      font-family: sans-serif;
+      margin: 0;
+      padding: 10px;
+    }
+    #game-container {
+      position: relative;
+      display: inline-block;
+    }
+    canvas {
+      background: #222;
+      display: block;
+      margin: 0 auto;
+      border: 2px solid #555;
+      touch-action: manipulation;
+    }
+    .score-board {
+      margin-bottom: 8px;
+      font-size: 16px;
+    }
+    .score-board span {
+      margin: 0 10px;
+    }
+    .controls {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, 50px);
+      gap: 5px;
+      justify-content: center;
+    }
+    button, select {
+      padding: 10px;
+      font-size: 14px;
+      background: #444;
+      color: #fff;
+      border: 1px solid #777;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover, select:hover { background: #666; }
+    .action-panel {
+      margin-top: 10px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      align-items: center;
+    }
+    .start-btn {
+      font-size: 18px;
+      padding: 12px 24px;
+      background: #00ffcc;
+      color: #111;
+      font-weight: bold;
+      border: none;
+    }
+    .start-btn:hover { background: #00cca3; }
+    #modal {
+      display: flex;
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0, 0, 0, 0.85);
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Snake Game</h1>
+  <div class="score-board">
+    スコア: <span id="score">0</span> |
+    最高スコア: <span id="high-score">0</span>
+  </div>
+
+  <div id="game-container">
+    <canvas id="gameCanvas" width="300" height="300"></canvas>
+
+    <!-- スタート画面 / ゲームオーバーモーダル -->
+    <div id="modal">
+      <h2 id="modal-title">SNAKE GAME</h2>
+      <p id="modal-desc">エサを食べてヘビを大きくしよう！</p>
+      <div id="modal-buttons">
+        <button class="start-btn" onclick="startGame()">スタート</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div></div><button onclick="setDir('UP')">▲</button><div></div>
+    <button onclick="setDir('LEFT')">◀</button><div></div><button onclick="setDir('RIGHT')">▶</button>
+    <div></div><button onclick="setDir('DOWN')">▼</button><div></div>
+  </div>
+
+  <div class="action-panel">
+    <label for="speed-select">スピード: </label>
+    <select id="speed-select" onchange="changeSpeed()">
+      <option value="400">激おそ</option>
+      <option value="300">おそい</option>
+      <option value="200" selected>ふつう</option>
+      <option value="100">はやい</option>
+      <option value="50">激むず</option>
+    </select>
+    <button id="pause-btn" onclick="togglePause()">一時停止</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const modal = document.getElementById("modal");
+    const modalTitle = document.getElementById("modal-title");
+    const modalDesc = document.getElementById("modal-desc");
+    const modalButtons = document.getElementById("modal-buttons");
+
+    const gridSize = 15;
+    const tileCount = canvas.width / gridSize;
+
+    let snake = [{ x: 10, y: 10 }];
+    let food = { x: 15, y: 15 };
+    let dx = 0;
+    let dy = 0;
+    let score = 0;
+    let highScore = localStorage.getItem("snakeHighScore") || 0;
+    let gameInterval = null;
+
+    let gameStarted = false;
+    let isPaused = false;
+    let gameOver = false;
+
+    // 最高スコアの初期表示
+    document.getElementById("high-score").textContent = highScore;
+
+    // 進行方向変更
+    function setDir(dir) {
+      if (!gameStarted || isPaused || gameOver) return;
+      if (dir === 'UP' && dy === 0) { dx = 0; dy = -1; }
+      if (dir === 'DOWN' && dy === 0) { dx = 0; dy = 1; }
+      if (dir === 'LEFT' && dx === 0) { dx = -1; dy = 0; }
+      if (dir === 'RIGHT' && dx === 0) { dx = 1; dy = 0; }
+    }
+
+    // キーボード操作
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") setDir('UP');
+      if (e.key === "ArrowDown") setDir('DOWN');
+      if (e.key === "ArrowLeft") setDir('LEFT');
+      if (e.key === "ArrowRight") setDir('RIGHT');
+    });
+
+    // ゲーム開始
+    function startGame() {
+      gameStarted = true;
+      modal.style.display = "none";
+      resetGame();
+    }
+
+    // 一時停止切り替え
+    function togglePause() {
+      if (!gameStarted || gameOver) return;
+      isPaused = !isPaused;
+      document.getElementById("pause-btn").textContent = isPaused ? "再開" : "一時停止";
+    }
+
+    // スピード変更時の処理
+    function changeSpeed() {
+      if (gameStarted && !gameOver && !isPaused) {
+        clearInterval(gameInterval);
+        const speed = document.getElementById("speed-select").value;
+        gameInterval = setInterval(update, speed);
+      }
+    }
+
+    // ゲームリセット
+    function resetGame() {
+      snake = [{ x: 10, y: 10 }];
+      dx = 1;
+      dy = 0;
+      score = 0;
+      isPaused = false;
+      gameOver = false;
+      document.getElementById("score").textContent = score;
+      document.getElementById("pause-btn").textContent = "一時停止";
+      spawnFood();
+      
+      if (gameInterval) clearInterval(gameInterval);
+      const speed = document.getElementById("speed-select").value;
+      gameInterval = setInterval(update, speed);
+    }
+
+    // エサ生成
+    function spawnFood() {
+      food.x = Math.floor(Math.random() * tileCount);
+      food.y = Math.floor(Math.random() * tileCount);
+    }
+
+    // ゲームオーバー処理
+    function showGameOver() {
+      gameOver = true;
+      clearInterval(gameInterval);
+
+      let isNewRecord = false;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem("snakeHighScore", highScore);
+        document.getElementById("high-score").textContent = highScore;
+        isNewRecord = true;
+      }
+
+      modalTitle.textContent = isNewRecord ? "🎉 新記録達成！ 🎉" : "GAME OVER";
+      modalDesc.textContent = `スコア: ${score} (最高: ${highScore})`;
+      modalButtons.innerHTML = `<button class="start-btn" onclick="startGame()">もう一度遊ぶ</button>`;
+      modal.style.display = "flex";
+    }
+
+    // メイン更新ループ
+    function update() {
+      if (!gameStarted || isPaused || gameOver) return;
+
+      const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+      // 壁衝突判定
+      if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+        showGameOver();
+        return;
+      }
+
+      // 自分への衝突判定
+      for (let part of snake) {
+        if (part.x === head.x && part.y === head.y) {
+          showGameOver();
+          return;
+        }
+      }
+
+      snake.unshift(head);
+
+      // エサ判定
+      if (head.x === food.x && head.y === food.y) {
+        score += 10;
+        document.getElementById("score").textContent = score;
+        spawnFood();
+      } else {
+        snake.pop();
+      }
+
+      // 描画
+      ctx.fillStyle = "#222";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // エサ描画
+      ctx.fillStyle = "#ff5555";
+      ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize - 1, gridSize - 1);
+
+      // ヘビ描画
+      ctx.fillStyle = "#00ffcc";
+      for (let part of snake) {
+        ctx.fillRect(part.x * gridSize, part.y * gridSize, gridSize - 1, gridSize - 1);
+      }
+    }
+
+    // 初期背景の描画
+    ctx.fillStyle = "#222";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  </script>
+</body>
+</html>
+
